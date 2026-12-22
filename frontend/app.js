@@ -492,6 +492,7 @@ const puedeVer = (roles) => (roles === 'superadmin' ? !!S.usuario?.superadmin : 
 const PERMISO_VISTA = { pedido: ['cajero', 'mesero'] };
 // En una tienda no hay cocina y los nombres del menú cambian
 const NAV_TIENDA = { pedidos: 'Ventas', menu: 'Productos' };
+const GESTION = ['inventario', 'gastos', 'menu', 'reportes', 'contabilidad', 'personal', 'ajustes', 'restaurantes'];
 // Nombres propios que cada negocio le da al menú (ajuste nombres_menu, JSON { vista: nombre })
 function nombresPropios() {
   try { return JSON.parse(S.ajustes?.nombres_menu || '{}') || {}; } catch { return {}; }
@@ -504,11 +505,14 @@ const ESTADO_ITEM_TIENDA = { pendiente: 'Sin cobrar', en_cocina: 'Registrado', p
 const ESTADO_ITEM_RESTAURANTE = { ...ESTADO_ITEM };
 function pintarNav() {
   Object.assign(ESTADO_ITEM, modoTienda() ? ESTADO_ITEM_TIENDA : ESTADO_ITEM_RESTAURANTE);
-  $('#nav').innerHTML = NAV.filter(([v, , r]) => puedeVer(r) && !(modoTienda() && v === 'cocina'))
-    .map(([v]) => {
-      const titulo = esc(nombreVista(v));
-      return `<a href="#${v}" data-v="${v}" title="${titulo}"><span class="ico">${ICONO_NAV[v] || '•'}</span><span class="txt">${titulo}</span></a>`;
-    }).join('');
+  const items = NAV.filter(([v, , r]) => puedeVer(r) && !(modoTienda() && v === 'cocina'));
+  // Las opciones del día a día arriba y las de administración abajo, con su título
+  const grupo = (v) => (GESTION.includes(v) ? 'Gestión' : 'Operación');
+  $('#nav').innerHTML = items.map(([v], i) => {
+    const titulo = esc(nombreVista(v));
+    const cab = items.length > 5 && (i === 0 || grupo(items[i - 1][0]) !== grupo(v)) ? `<div class="nav-grupo">${grupo(v)}</div>` : '';
+    return `${cab}<a href="#${v}" data-v="${v}" title="${titulo}"><span class="ico">${ICONO_NAV[v] || '•'}</span><span class="txt">${titulo}</span></a>`;
+  }).join('');
   // Barra inferior del celular: las 4 primeras opciones del rol + "Más" (abre el menú completo)
   const visibles = $$('#nav a');
   const cortas = visibles.length <= 5 ? visibles : visibles.slice(0, 4);
@@ -571,6 +575,7 @@ async function iniciar() {
   $('#login').hidden = true;
   $('#app').hidden = false;
   $('#u-nombre').textContent = S.usuario.nombre;
+  $('#u-avatar').textContent = S.usuario.nombre.split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase();
   $('#u-rol').textContent = ROL[S.usuario.rol] + (S.usuario.superadmin && S.usuario.restaurante ? ` · ${S.usuario.restaurante}` : '');
   try { S.ajustes = await api('/ajustes'); } catch { /* sigue */ }
   pintarNav();
@@ -592,11 +597,9 @@ async function iniciar() {
 function pintarMarca() {
   const nombre = (S.ajustes?.nombre_negocio || S.usuario?.restaurante || '').trim();
   if (!nombre) return;
-  const partes = nombre.split(/\s+/);
-  const ultima = partes.length > 1 ? partes.pop() : '';
-  const icono = temaDe(S.ajustes).icono;
+  const icono = temaDe(S.ajustes).icono || nombre[0].toUpperCase();
   $$('#app .logo').forEach((l) => {
-    l.innerHTML = `${icono ? `<span class="icono-marca">${esc(icono)}</span>` : ''}${esc(partes.join(' '))}${ultima ? ` <small>${esc(ultima)}</small>` : ''}`;
+    l.innerHTML = `<span class="icono-marca">${esc(icono)}</span><span class="marca-txt"><b>${esc(nombre)}</b><small>Punto de venta</small></span>`;
   });
   document.title = `${nombre} · Ventix`;
 }
@@ -747,7 +750,16 @@ async function vistaPedidos(el) {
     return ['pendiente', 'en_cocina', 'preparando', 'listo'].filter((k) => c[k])
       .map((k) => `<span class="chip ${k}">${c[k]} ${ESTADO_ITEM[k]}</span>`).join(' ');
   };
+  // Resumen del momento: todo sale de los pedidos abiertos que ya se cargaron
+  const ocupadas = mesas.filter((m) => m.pedido_id).length;
+  const listos = pedidos.reduce((s, p) => s + p.items.filter((i) => i.estado === 'listo').length, 0);
+  const enCurso = pedidos.reduce((s, p) => s + Number(p.total || 0), 0);
+  const horaCol = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/Bogota' }));
+  const saludo = horaCol < 12 ? 'Buenos días' : horaCol < 19 ? 'Buenas tardes' : 'Buenas noches';
+  const fecha = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Bogota' });
+  const dato = (ico, valor, texto, clase = '') => `<div class="dato ${clase}"><span class="ico">${ico}</span><div><b>${valor}</b><small>${texto}</small></div></div>`;
   el.innerHTML = `
+    <p class="saludo">${saludo}, <b>${esc(S.usuario.nombre.split(/\s+/)[0])}</b> · ${fecha}</p>
     <div class="titulo-vista">
       <h2>${tituloVista('pedidos', T('Pedidos', 'Ventas'))}</h2>
       <div class="fila">
@@ -755,6 +767,16 @@ async function vistaPedidos(el) {
           ? '<a class="btn primario" href="#pedido/nuevo/LLEVAR">+ Nueva venta</a><a class="btn" href="#pedido/nuevo/DOMICILIO">+ Domicilio</a>'
           : '<a class="btn" href="#pedido/nuevo/LLEVAR">+ Para llevar</a><a class="btn primario" href="#pedido/nuevo/DOMICILIO">+ Domicilio</a>'}
       </div>
+    </div>
+    <div class="resumen-hoy">
+      ${modoTienda() ? '' : dato('🍽️', `${ocupadas}<span>/${mesas.length}</span>`, 'Mesas ocupadas')}
+      ${dato(modoTienda() ? '🧾' : '🛵', otros.length, T('Para llevar y domicilios', 'Ventas pendientes'))}
+      ${modoTienda() ? '' : dato('🔔', listos, 'Listos para entregar', listos ? 'llama' : '')}
+      ${tiene('cajero') ? dato('💰', pesos(enCurso), 'En cuentas abiertas') : ''}
+    </div>
+    <div class="seccion-cab" ${modoTienda() ? 'style="display:none"' : ''}>
+      <h3>Mesas</h3>
+      <span class="leyenda"><i class="l-libre"></i>Libre <i class="l-ocupada"></i>Ocupada</span>
     </div>
     <div class="mesas" ${modoTienda() ? 'style="display:none"' : ''}>
       ${mesas.map((m) => `
@@ -768,15 +790,15 @@ async function vistaPedidos(el) {
         </button>`).join('')}
     </div>
     <div class="seccion">
-      <h3>${T('Para llevar y domicilios', 'Ventas pendientes de cobro y domicilios')}</h3>
+      <div class="seccion-cab"><h3>${T('Para llevar y domicilios', 'Ventas pendientes de cobro y domicilios')}</h3>${otros.length ? `<span class="chip abierto">${otros.length} abierto${otros.length > 1 ? 's' : ''}</span>` : ''}</div>
       ${otros.length ? `<div class="lista-pedidos">${otros.map((p) => `
         <button class="tarjeta pedido-card ${p.items.some((i) => i.estado === 'listo') ? 'alerta-pedido' : ''}" data-acc="ver" data-id="${p.id}">
           <div class="entre"><b>#${p.numero} · ${TIPO[p.tipo]}</b><b>${pesos(p.total)}</b></div>
           <div class="suave chico">${esc(p.cliente || p.nombre_cliente || '')} ${p.barrio ? '· ' + esc(p.barrio) : ''} · ${hora(p.creado_en)}</div>
           <div style="margin-top:.4rem">${resumenCocina(p) || '<span class="suave chico">Sin ítems</span>'}</div>
-        </button>`).join('')}</div>` : `<p class="vacio">${T('No hay pedidos para llevar ni domicilios abiertos.', 'No hay ventas pendientes. Toque <b>Nueva venta</b> para empezar.')}</p>`}
+        </button>`).join('')}</div>` : `<div class="vacio-bonito"><span>${T('🥡', '🧾')}</span><p>${T('No hay pedidos para llevar ni domicilios abiertos.', 'No hay ventas pendientes. Toque <b>Nueva venta</b> para empezar.')}</p></div>`}
     </div>
-    ${tiene('cajero') ? `<div class="seccion"><a href="#pedidos" data-acc="hoy">Ver ${T('todos los pedidos', 'todas las ventas')} de hoy →</a></div><div id="hoy"></div>` : ''}`;
+    ${tiene('cajero') ? `<div class="seccion"><a href="#pedidos" class="btn" data-acc="hoy">📋 Ver ${T('todos los pedidos', 'todas las ventas')} de hoy</a></div><div id="hoy"></div>` : ''}`;
 
   S.acc = {
     mesa: (b) => { location.hash = b.dataset.pedido ? `pedido/${b.dataset.pedido}` : `pedido/nuevo/MESA/${b.dataset.id}`; },
