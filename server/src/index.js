@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { pool, conRestaurante } from './db.js';
 import authRouter, { requiereAuth, soloSuperadmin } from './auth.js';
 import { suscribir } from './eventos.js';
+import huella from './huella.js';
 import superadmin from './rutas/superadmin.js';
 import menu from './rutas/menu.js';
 import pedidos from './rutas/pedidos.js';
@@ -42,6 +43,8 @@ app.get('/api/salud', async (_req, res) => {
 });
 
 app.use('/api', authRouter);
+// Ingreso con huella (cada ruta decide si pide sesión)
+app.use('/api', huella);
 app.get('/api/eventos', requiereAuth, suscribir);
 // El superadministrador trabaja por fuera de un restaurante (ve todos)
 app.use('/api/superadmin', requiereAuth, soloSuperadmin, superadmin);

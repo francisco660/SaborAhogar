@@ -52,6 +52,10 @@
             <button type="button" class="ver-clave" id="ver-clave" aria-label="Mostrar clave">Ver</button></div>
         </div>
         <button class="primario login-entrar" type="submit">Entrar <span aria-hidden="true">→</span></button>
+        <div class="login-huella" id="login-huella" hidden>
+          <span class="login-o">o</span>
+          <button type="button" id="entrar-huella"><span class="ico" aria-hidden="true">👆</span> Entrar con huella</button>
+        </div>
         <p id="login-error" class="error chico" hidden></p>
         <p class="login-pie">🔐 Conexión segura · Ventix</p>
       </form>
@@ -71,7 +75,8 @@
         <span class="avatar"><span id="u-avatar"></span><span class="conexion" id="conexion" title="Conexión en tiempo real"></span></span>
         <div class="usuario">
           <b id="u-nombre"></b>
-          <span id="u-rol"></span> · <button type="button" id="salir">Salir</button>
+          <span id="u-rol"></span>
+          <span class="usuario-acc"><button type="button" id="mi-huella" hidden>👆 Huella</button><button type="button" id="salir">Salir</button></span>
         </div>
       </div>
     </aside>

@@ -935,3 +935,44 @@ nav#nav a.activo { box-shadow: 0 6px 14px color-mix(in srgb, var(--amarillo) 22%
   .resumen-hoy small { font-size: .7rem; line-height: 1.2; display: block; }
 }
 @media (prefers-reduced-motion: reduce) { .resumen-hoy .dato.llama .ico { animation: none; } }
+
+/* ── Superadmin: usuarios y claves de un restaurante ── */
+.accesos { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: .75rem; margin-top: .8rem; max-height: 62vh; overflow-y: auto; padding: 2px; }
+.acceso { border: 1px solid var(--borde); border-radius: 14px; padding: .8rem .9rem; background: rgba(255,255,255,.7); display: grid; gap: .5rem; align-content: start; }
+.acceso.inactivo { opacity: .65; }
+.acceso-cab { display: flex; align-items: center; gap: .6rem; }
+.acceso-quien { display: grid; line-height: 1.25; min-width: 0; }
+.acceso-quien b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acceso-quien small { color: var(--suave); font-size: .78rem; }
+.avatar-ini { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-weight: 700; font-size: .85rem; color: #fff; background: linear-gradient(135deg, var(--rojo), var(--amarillo)); }
+.acceso-dato { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .9rem; }
+.acceso-dato .etq { width: 52px; flex: none; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); }
+.acceso-dato code { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.acceso-dato > .suave { flex: 1 1 140px; }
+.acceso-dato button { margin-left: auto; }
+.clave-nueva .fila { flex-wrap: nowrap; gap: .4rem; }
+.clave-nueva input { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; letter-spacing: .06em; }
+.clave-nueva p { margin: .35rem 0 0; }
+.clave-lista { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .65rem .75rem; border-radius: 12px; background: var(--verde-claro); border: 1px solid rgba(35,167,109,.3); }
+.clave-lista > div { display: grid; gap: .15rem; flex: 1 1 180px; }
+.clave-lista code { font-size: 1.25rem; font-weight: 700; letter-spacing: .08em; color: var(--texto); background: none; padding: 0; }
+@media (max-width: 640px) {
+  .accesos { grid-template-columns: 1fr; max-height: none; overflow: visible; }
+}
+
+/* ── Ingreso con huella ── */
+.login-huella { display: grid; gap: .55rem; margin-top: .9rem; }
+.login-o { display: flex; align-items: center; gap: .7rem; color: var(--suave); font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; }
+.login-o::before, .login-o::after { content: ''; flex: 1; height: 1px; background: var(--borde); }
+#entrar-huella { width: 100%; min-height: 52px; border-radius: 14px; font-size: 1rem; background: #fff; border: 1.5px solid color-mix(in srgb, var(--rojo) 35%, transparent); color: var(--texto); }
+#entrar-huella .ico { font-size: 1.25rem; margin-right: .2rem; }
+.usuario #u-rol { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usuario-acc { display: flex; gap: .8rem; margin-top: .15rem; }
+.huella-oferta { text-align: center; padding: .4rem .3rem .2rem; }
+.huella-oferta .huella-ico { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; font-size: 2rem; background: linear-gradient(135deg, var(--rojo-suave), var(--amarillo-claro)); }
+.huella-oferta p { margin: .8rem 0 0; }
+.huellas { display: grid; gap: .55rem; margin: .8rem 0 1rem; }
+.huella-fila { display: flex; align-items: center; gap: .7rem; padding: .65rem .75rem; border: 1px solid var(--borde); border-radius: 14px; background: rgba(255,255,255,.7); }
+.huella-fila > div { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.huella-fila small { color: var(--suave); font-size: .78rem; }
+.huella-fila .huella-ico { font-size: 1.4rem; }

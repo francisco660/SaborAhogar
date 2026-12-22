@@ -202,6 +202,7 @@ async function api(ruta, { method = 'GET', body } = {}) {
   if (!r.ok) {
     const e = new Error(j?.error || `Error ${r.status}`);
     e.status = r.status;
+    e.datos = j;
     throw e;
   }
   return j;
@@ -261,6 +262,23 @@ function abrirModal(html, acciones = {}, { ancho = false, alCerrar = null } = {}
   if (acciones.change) m.addEventListener('change', (e) => acciones.change(e, m));
   setTimeout(() => m.querySelector('[autofocus]')?.focus(), 30);
   return { m, cerrar };
+}
+
+// Copia al portapapeles (con plan B para navegadores sin permiso de portapapeles)
+async function copiarTexto(texto) {
+  try { await navigator.clipboard.writeText(texto); return; } catch { /* plan B */ }
+  const t = Object.assign(document.createElement('textarea'), { value: texto });
+  t.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(t);
+  t.select();
+  document.execCommand('copy');
+  t.remove();
+}
+
+// Clave al azar fácil de dictar: sin letras ni números que se confundan (l, 1, o, 0)
+function claveAlAzar(largo = 8) {
+  const letras = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from(crypto.getRandomValues(new Uint32Array(largo)), (n) => letras[n % letras.length]).join('');
 }
 
 const cabeceraModal = (titulo) =>
@@ -536,6 +554,7 @@ $('#form-login').addEventListener('submit', (e) => {
       S.usuario = u;
       almacen.guardar('pos_usuario', u);
       iniciar();
+      setTimeout(ofrecerHuella, 1500);
     } catch (err) {
       $('#login-error').textContent = err.message;
       $('#login-error').hidden = false;
@@ -552,6 +571,128 @@ $('#ver-clave').addEventListener('click', (e) => {
 
 $('#salir').addEventListener('click', () => salir());
 
+// ═══ Ingreso con huella (llaves de acceso / WebAuthn) ════════════════════════
+// El teléfono guarda una llave protegida por la huella (o Face ID, o el PIN del
+// equipo) y firma con ella al entrar. La huella nunca sale del teléfono.
+const HUELLA = 'pos_huella';        // este equipo tiene la huella activada → botón en el login
+const HUELLA_NO = 'pos_huella_no';  // el usuario dijo "Ahora no" → no volver a ofrecerla
+const huellaSoportada = () => !!(window.PublicKeyCredential && navigator.credentials);
+const b64aBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
+const bytesAB64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const llavesABytes = (lista) => (lista || []).map((c) => ({ ...c, id: b64aBytes(c.id) }));
+
+// Respuesta del teléfono → JSON para el servidor
+function credencialAJson(c) {
+  const r = c.response;
+  const res = { clientDataJSON: bytesAB64(r.clientDataJSON) };
+  if (r.attestationObject) {
+    res.attestationObject = bytesAB64(r.attestationObject);
+    res.transports = r.getTransports?.() || [];
+  }
+  if (r.signature) {
+    res.authenticatorData = bytesAB64(r.authenticatorData);
+    res.signature = bytesAB64(r.signature);
+    if (r.userHandle) res.userHandle = bytesAB64(r.userHandle);
+  }
+  return { id: c.id, rawId: bytesAB64(c.rawId), type: c.type, response: res,
+    clientExtensionResults: c.getClientExtensionResults?.() || {}, authenticatorAttachment: c.authenticatorAttachment || undefined };
+}
+
+function mostrarBotonHuella() {
+  $('#login-huella').hidden = !(huellaSoportada() && almacen.leer(HUELLA));
+}
+mostrarBotonHuella();
+
+async function activarHuella() {
+  const o = await api('/huella/opciones-registro', { method: 'POST' });
+  let c;
+  try {
+    c = await navigator.credentials.create({ publicKey: {
+      ...o, challenge: b64aBytes(o.challenge), user: { ...o.user, id: b64aBytes(o.user.id) },
+      excludeCredentials: llavesABytes(o.excludeCredentials) } });
+  } catch (e) {
+    if (e.name === 'InvalidStateError') { // este equipo ya estaba registrado
+      almacen.guardar(HUELLA, true);
+      toast('Este equipo ya tenía la huella activada', 'ok');
+      return;
+    }
+    throw new Error(e.name === 'NotAllowedError' ? 'Se canceló la activación de la huella' : 'Este equipo no permitió activar la huella: ' + e.message);
+  }
+  await api('/huella/registrar', { method: 'POST', body: { credencial: credencialAJson(c) } });
+  almacen.guardar(HUELLA, true);
+  almacen.borrar(HUELLA_NO);
+  toast('Huella activada. La próxima vez toque "Entrar con huella".', 'ok', 4000);
+}
+
+$('#entrar-huella').addEventListener('click', (e) => ejecutar(async () => {
+  $('#login-error').hidden = true;
+  try {
+    const { id, opciones: o } = await api('/huella/opciones-ingreso', { method: 'POST' });
+    let c;
+    try {
+      c = await navigator.credentials.get({ publicKey: { ...o, challenge: b64aBytes(o.challenge), allowCredentials: llavesABytes(o.allowCredentials) } });
+    } catch (err) {
+      if (err.name === 'NotAllowedError') return; // canceló o no puso el dedo
+      throw err;
+    }
+    const u = await api('/huella/ingresar', { method: 'POST', body: { id, credencial: credencialAJson(c) } });
+    S.usuario = u;
+    almacen.guardar('pos_usuario', u);
+    iniciar();
+  } catch (err) {
+    // La huella de este equipo se quitó de la lista: se esconde el botón
+    if (err.datos?.huellaDesconocida) { almacen.borrar(HUELLA); mostrarBotonHuella(); }
+    $('#login-error').textContent = err.message;
+    $('#login-error').hidden = false;
+  }
+}, e.currentTarget));
+
+// Después de entrar con clave en un celular, se ofrece una sola vez
+async function ofrecerHuella() {
+  if (!S.usuario || !huellaSoportada() || almacen.leer(HUELLA) || almacen.leer(HUELLA_NO)) return;
+  if (!matchMedia('(pointer: coarse)').matches || $('.modal-fondo')) return; // solo celular/tableta, sin otra ventana abierta
+  if (!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false))) return;
+  abrirModal(`
+    ${cabeceraModal('👆 Entrar con huella')}
+    <div class="huella-oferta">
+      <span class="huella-ico" aria-hidden="true">👆</span>
+      <p><b>¿Quiere entrar con su huella la próxima vez?</b><br>Sin escribir correo ni clave: solo pone el dedo (o la cara, según su teléfono).</p>
+      <p class="chico suave">🔒 Su huella no sale de este teléfono: ni Ventix ni nadie la recibe. Su clave sigue sirviendo.</p>
+    </div>
+    <div class="fila fin"><button data-acc="no">Ahora no</button><button class="primario" data-acc="si">Activar huella</button></div>`, {
+    si: async (_b, _m, cerrar) => { await activarHuella(); cerrar(); },
+    no: (_b, _m, cerrar) => { almacen.guardar(HUELLA_NO, true); cerrar(); toast('Puede activarla cuando quiera en 👆 Huella, abajo del menú'); }
+  });
+}
+
+// Equipos donde el usuario entra con huella (botón "👆 Huella" del menú lateral)
+async function verHuellas() {
+  const lista = await api('/huella');
+  abrirModal(`
+    ${cabeceraModal('👆 Ingreso con huella')}
+    <p class="chico suave">Equipos donde usted entra con huella, Face ID o el PIN del equipo. La huella nunca sale del teléfono; aquí solo se guarda una llave que no sirve para entrar desde otro lado.</p>
+    ${lista.length ? `<div class="huellas">${lista.map((h) => `
+      <div class="huella-fila">
+        <span class="huella-ico" aria-hidden="true">${/Windows|Mac|Linux/.test(h.dispositivo || '') ? '💻' : '📱'}</span>
+        <div><b>${esc(h.dispositivo || 'Equipo')}</b>
+          <small>Activada ${fechaHora(h.creado_en)} · ${h.usado_en ? 'último ingreso ' + fechaHora(h.usado_en) : 'aún sin usar'}</small></div>
+        <button type="button" class="peq peligro" data-acc="quitar" data-id="${esc(h.id)}">Quitar</button>
+      </div>`).join('')}</div>` : '<div class="vacio-bonito"><span>👆</span><p>Todavía no ha activado la huella en ningún equipo.</p></div>'}
+    ${huellaSoportada()
+      ? '<div class="fila fin"><button type="button" class="primario" data-acc="activar">👆 Activar en este equipo</button></div>'
+      : '<p class="chico suave">Este navegador no permite entrar con huella.</p>'}`, {
+    activar: async (_b, _m, cerrar) => { await activarHuella(); cerrar(); verHuellas(); },
+    quitar: async (b, _m, cerrar) => {
+      if (!(await confirmar('¿Quitar este equipo? Ya no podrá entrar con huella desde él (con la clave sí).', { boton: 'Quitar', peligro: true }))) return;
+      await api(`/huella/${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' });
+      cerrar();
+      toast('Equipo quitado', 'ok');
+      verHuellas();
+    }
+  });
+}
+$('#mi-huella').addEventListener('click', (e) => ejecutar(verHuellas, e.currentTarget));
+
 function salir() {
   S.usuario = null;
   Object.assign(S, { menu: null, catActiva: null, ajustes: null, carrito: [], carritoClave: null, miAsistencia: null, preguntoEntrada: false });
@@ -562,6 +703,7 @@ function salir() {
   $('#app').hidden = true;
   $('#login').hidden = false;
   $('#clave').value = '';
+  mostrarBotonHuella();
 }
 
 async function iniciar() {
@@ -577,6 +719,7 @@ async function iniciar() {
   $('#u-nombre').textContent = S.usuario.nombre;
   $('#u-avatar').textContent = S.usuario.nombre.split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase();
   $('#u-rol').textContent = ROL[S.usuario.rol] + (S.usuario.superadmin && S.usuario.restaurante ? ` · ${S.usuario.restaurante}` : '');
+  $('#mi-huella').hidden = !huellaSoportada();
   try { S.ajustes = await api('/ajustes'); } catch { /* sigue */ }
   pintarNav();
   aplicarTema(temaDe(S.ajustes));
@@ -2456,7 +2599,7 @@ async function vistaRestaurantes(el) {
         <td>${r.activo ? '<span class="state ok">Activo</span>' : '<span class="state off">Inactivo</span>'}</td>
         <td class="derecha">${menuAcciones([
           { acc: 'entrar', id: r.id, texto: '🚪 Entrar a administrarlo' },
-          { acc: 'cambiarClave', id: r.id, texto: '🔑 Cambiar clave de un usuario' },
+          { acc: 'accesos', id: r.id, texto: '👥 Usuarios y claves' },
           { acc: 'activar', id: r.id, texto: r.activo ? '⏸️ Desactivar' : '▶️ Activar', peligro: r.activo, extra: `data-activo="${r.activo}"` }
         ], r.nombre)}</td></tr>`).join('')}</tbody></table></div>
 
@@ -2504,26 +2647,66 @@ async function vistaRestaurantes(el) {
       await iniciar();
       toast(`Ahora estás en ${s.restaurante}`, 'ok');
     },
-    cambiarClave: async (b) => {
-      const rest = lista.find((r) => String(r.id) === b.dataset.id);
-      const usuarios = await api(`/superadmin/restaurantes/${b.dataset.id}/usuarios`);
+    // Usuarios y claves de un restaurante (solo el superadministrador llega aquí).
+    // Las claves se guardan cifradas de un solo sentido: no se pueden leer, pero sí
+    // se puede poner una nueva y verla una vez para entregársela al usuario.
+    accesos: async (b) => {
+      const rid = b.dataset.id;
+      const rest = lista.find((r) => String(r.id) === rid);
+      const usuarios = await api(`/superadmin/restaurantes/${rid}/usuarios`);
       if (!usuarios.length) return toast('Ese restaurante no tiene usuarios', 'error');
+      const porId = (id) => usuarios.find((u) => String(u.id) === String(id));
+      const fila = (u) => `
+        <div class="acceso ${u.activo ? '' : 'inactivo'}" data-uid="${u.id}">
+          <div class="acceso-cab">
+            <span class="avatar-ini">${esc(u.nombre.split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase())}</span>
+            <div class="acceso-quien"><b>${esc(u.nombre)}</b>
+              <small>${ROL[u.rol] || u.rol}${u.activo ? '' : ' · <span class="state off">Inactivo</span>'}</small></div>
+          </div>
+          <div class="acceso-dato"><span class="etq">Usuario</span><code>${esc(u.email)}</code>
+            <button type="button" class="peq" data-acc="copiarCorreo" data-uid="${u.id}">📋 Copiar</button></div>
+          <div class="acceso-dato"><span class="etq">Clave</span><span class="suave chico">🔒 Cifrada, no se puede ver</span>
+            <button type="button" class="peq" data-acc="abrirClave" data-uid="${u.id}">🔑 Poner clave nueva</button></div>
+          <form class="clave-nueva" data-uid="${u.id}" hidden>
+            <div class="fila">
+              <input name="clave" type="text" minlength="6" required autocomplete="off" spellcheck="false">
+              <button type="button" class="peq" data-acc="otraClave" data-uid="${u.id}" title="Generar otra">🎲</button>
+              <button class="primario peq">Guardar</button>
+            </div>
+            <p class="chico suave">Se genera una clave al azar; puede cambiarla por la que quiera (mínimo 6 caracteres).</p>
+          </form>
+          <div class="clave-lista" data-uid="${u.id}" hidden></div>
+        </div>`;
       abrirModal(`
-        ${cabeceraModal(`Cambiar clave · ${esc(rest?.nombre || '')}`)}
-        <form>
-          <label>Usuario</label>
-          <select name="usuario">${usuarios.map((u) => `<option value="${u.id}">${esc(u.nombre)} · ${esc(u.email)} (${ROL[u.rol] || u.rol}${u.activo ? '' : ', inactivo'})</option>`).join('')}</select>
-          <label>Clave nueva</label>
-          <input name="clave" type="text" minlength="6" required autocomplete="off" autofocus placeholder="Mínimo 6 caracteres">
-          <p class="chico suave">La clave anterior no se puede ver porque se guarda cifrada. Entréguele esta nueva al usuario.</p>
-          <button class="primario">Guardar clave</button>
-        </form>`, {
-        submit: async (f, _m, cerrar) => {
-          await api(`/superadmin/restaurantes/${b.dataset.id}/usuarios/${f.usuario.value}/clave`, { method: 'PATCH', body: { clave: f.clave.value } });
-          cerrar();
+        ${cabeceraModal(`Usuarios y claves · ${esc(rest?.nombre || '')}`)}
+        <p class="chico suave">Las claves se guardan cifradas y nadie puede leerlas, ni siquiera el sistema. Si un usuario olvidó la suya, póngale una nueva y entréguesela.</p>
+        <div class="accesos">${usuarios.map(fila).join('')}</div>`, {
+        copiarCorreo: async (x) => { await copiarTexto(porId(x.dataset.uid).email); toast('Correo copiado', 'ok'); },
+        abrirClave: (x, mm) => {
+          const f = mm.querySelector(`form.clave-nueva[data-uid="${x.dataset.uid}"]`);
+          f.hidden = !f.hidden;
+          if (!f.hidden) { f.clave.value = claveAlAzar(); f.clave.focus(); f.clave.select(); }
+        },
+        otraClave: (x, mm) => { mm.querySelector(`form.clave-nueva[data-uid="${x.dataset.uid}"]`).clave.value = claveAlAzar(); },
+        copiarAcceso: async (x) => {
+          const u = porId(x.dataset.uid);
+          await copiarTexto(`${rest?.nombre || 'Ventix'}\nEntrar en: ${location.origin}\nUsuario: ${u.email}\nClave: ${x.dataset.clave}`);
+          toast('Acceso copiado: péguelo en WhatsApp o correo', 'ok');
+        },
+        submit: async (f, mm) => {
+          const u = porId(f.dataset.uid);
+          const clave = f.clave.value.trim();
+          await api(`/superadmin/restaurantes/${rid}/usuarios/${u.id}/clave`, { method: 'PATCH', body: { clave } });
+          f.hidden = true;
+          const caja = mm.querySelector(`.clave-lista[data-uid="${u.id}"]`);
+          caja.hidden = false;
+          caja.innerHTML = `
+            <div><small>Clave nueva de ${esc(u.nombre.split(/\s+/)[0])}</small><code>${esc(clave)}</code>
+              <small class="suave">Anótela o cópiela ahora: al cerrar esta ventana ya no se podrá ver.</small></div>
+            <button type="button" class="primario peq" data-acc="copiarAcceso" data-uid="${u.id}" data-clave="${esc(clave)}">📋 Copiar acceso</button>`;
           toast('Clave cambiada', 'ok');
         }
-      });
+      }, { ancho: true });
     },
     activar: async (b) => {
       const activo = b.dataset.activo === 'true';
