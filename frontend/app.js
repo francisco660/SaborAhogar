@@ -2391,6 +2391,7 @@ async function vistaRestaurantes(el) {
         <td>${r.activo ? '<span class="state ok">Activo</span>' : '<span class="state off">Inactivo</span>'}</td>
         <td class="derecha">${menuAcciones([
           { acc: 'entrar', id: r.id, texto: '🚪 Entrar a administrarlo' },
+          { acc: 'cambiarClave', id: r.id, texto: '🔑 Cambiar clave de un usuario' },
           { acc: 'activar', id: r.id, texto: r.activo ? '⏸️ Desactivar' : '▶️ Activar', peligro: r.activo, extra: `data-activo="${r.activo}"` }
         ], r.nombre)}</td></tr>`).join('')}</tbody></table></div>
 
@@ -2437,6 +2438,27 @@ async function vistaRestaurantes(el) {
       history.replaceState(null, '', '#pedidos');
       await iniciar();
       toast(`Ahora estás en ${s.restaurante}`, 'ok');
+    },
+    cambiarClave: async (b) => {
+      const rest = lista.find((r) => String(r.id) === b.dataset.id);
+      const usuarios = await api(`/superadmin/restaurantes/${b.dataset.id}/usuarios`);
+      if (!usuarios.length) return toast('Ese restaurante no tiene usuarios', 'error');
+      abrirModal(`
+        ${cabeceraModal(`Cambiar clave · ${esc(rest?.nombre || '')}`)}
+        <form>
+          <label>Usuario</label>
+          <select name="usuario">${usuarios.map((u) => `<option value="${u.id}">${esc(u.nombre)} · ${esc(u.email)} (${ROL[u.rol] || u.rol}${u.activo ? '' : ', inactivo'})</option>`).join('')}</select>
+          <label>Clave nueva</label>
+          <input name="clave" type="text" minlength="6" required autocomplete="off" autofocus placeholder="Mínimo 6 caracteres">
+          <p class="chico suave">La clave anterior no se puede ver porque se guarda cifrada. Entréguele esta nueva al usuario.</p>
+          <button class="primario">Guardar clave</button>
+        </form>`, {
+        submit: async (f, _m, cerrar) => {
+          await api(`/superadmin/restaurantes/${b.dataset.id}/usuarios/${f.usuario.value}/clave`, { method: 'PATCH', body: { clave: f.clave.value } });
+          cerrar();
+          toast('Clave cambiada', 'ok');
+        }
+      });
     },
     activar: async (b) => {
       const activo = b.dataset.activo === 'true';

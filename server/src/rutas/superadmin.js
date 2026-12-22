@@ -68,6 +68,24 @@ r.patch('/restaurantes/:id', ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Usuarios de un restaurante (para cambiarle la clave a quien la olvidó)
+r.get('/restaurantes/:id/usuarios', ah(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT id, nombre, email, rol, activo FROM usuario WHERE restaurante_id = $1
+      ORDER BY (rol = 'admin') DESC, activo DESC, nombre`, [req.params.id]);
+  res.json(rows);
+}));
+
+r.patch('/restaurantes/:id/usuarios/:usuario/clave', ah(async (req, res) => {
+  const clave = String(req.body?.clave || '').trim();
+  if (clave.length < 6) throw new ErrorApp('La clave debe tener al menos 6 caracteres');
+  const { rowCount } = await pool.query(
+    `UPDATE usuario SET password_hash = $3 WHERE id = $2 AND restaurante_id = $1`,
+    [req.params.id, req.params.usuario, await bcrypt.hash(clave, 10)]);
+  if (!rowCount) throw new ErrorApp('Usuario no encontrado en ese restaurante', 404);
+  res.json({ ok: true });
+}));
+
 // Entrar a un restaurante como administrador (para configurarlo o dar soporte)
 r.post('/restaurantes/:id/entrar', ah(async (req, res) => {
   const { rows: [rest] } = await pool.query(`SELECT id, nombre FROM restaurante WHERE id = $1`, [req.params.id]);
