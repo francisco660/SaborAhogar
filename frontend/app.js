@@ -502,6 +502,13 @@ $('#form-login').addEventListener('submit', (e) => {
   }, boton);
 });
 
+$('#ver-clave').addEventListener('click', (e) => {
+  const ver = $('#clave').type === 'password';
+  $('#clave').type = ver ? 'text' : 'password';
+  e.currentTarget.textContent = ver ? 'Ocultar' : 'Ver';
+  e.currentTarget.setAttribute('aria-label', ver ? 'Ocultar clave' : 'Mostrar clave');
+});
+
 $('#salir').addEventListener('click', () => salir());
 
 function salir() {

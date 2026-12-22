@@ -12,22 +12,50 @@
 <body>
   <!-- Inicio de sesión -->
   <section id="login" hidden>
-    <form class="login-caja" id="form-login">
-      <div class="marca">
-        <div class="hogar">Ventix</div>
-        <div class="sub">PUNTO DE VENTA</div>
+    <div class="login-fondo" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="login-escena">
+      <div class="login-promo">
+        <div class="login-logo">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="logo-v" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a36"/><stop offset="1" stop-color="#ffbe3d"/></linearGradient></defs>
+            <rect width="48" height="48" rx="13" fill="url(#logo-v)"/><path d="M13 15l11 19 11-19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Ventix</span>
+        </div>
+        <h1>Vende más rápido.<br><em>Controla todo</em> tu negocio.</h1>
+        <p>Punto de venta para restaurantes, tiendas y negocios de Colombia.</p>
+        <ul class="login-beneficios">
+          <li><span>⚡</span>Cobra en segundos: efectivo, Nequi o tarjeta</li>
+          <li><span>📦</span>Inventario que se descuenta solo</li>
+          <li><span>💵</span>Cierre de caja sin descuadres</li>
+          <li><span>🧾</span>Listo para facturación electrónica DIAN</li>
+        </ul>
+        <div class="login-flotantes" aria-hidden="true">
+          <div class="flot f1"><small>Ventas de hoy</small><b>$ 1.245.800</b><i>▲ 18%</i></div>
+          <div class="flot f2"><small>Pedido #128</small><b>Cobrado ✓</b></div>
+          <div class="flot f3"><small>Esta semana</small><div class="barras"><s style="height:40%"></s><s style="height:65%"></s><s style="height:50%"></s><s style="height:80%"></s><s style="height:70%"></s><s style="height:100%"></s></div></div>
+        </div>
       </div>
-      <div class="campo">
-        <label for="email">Correo</label>
-        <input id="email" type="email" autocomplete="username" required>
-      </div>
-      <div class="campo">
-        <label for="clave">Clave</label>
-        <input id="clave" type="password" autocomplete="current-password" required>
-      </div>
-      <button class="primario" style="width:100%" type="submit">Entrar</button>
-      <p id="login-error" class="error chico" hidden></p>
-    </form>
+
+      <form class="login-caja" id="form-login">
+        <div class="marca">
+          <h2>Bienvenido 👋</h2>
+          <p>Ingresa para abrir tu punto de venta</p>
+        </div>
+        <div class="campo">
+          <label for="email">Correo</label>
+          <div class="campo-icono"><span class="ico" aria-hidden="true">✉</span>
+            <input id="email" type="email" autocomplete="username" placeholder="tu@correo.com" required></div>
+        </div>
+        <div class="campo">
+          <label for="clave">Clave</label>
+          <div class="campo-icono"><span class="ico" aria-hidden="true">🔒</span>
+            <input id="clave" type="password" autocomplete="current-password" placeholder="••••••••" required>
+            <button type="button" class="ver-clave" id="ver-clave" aria-label="Mostrar clave">Ver</button></div>
+        </div>
+        <button class="primario login-entrar" type="submit">Entrar <span aria-hidden="true">→</span></button>
+        <p id="login-error" class="error chico" hidden></p>
+        <p class="login-pie">🔐 Conexión segura · Ventix</p>
+      </form>
+    </div>
   </section>
 
   <!-- Aplicación -->
