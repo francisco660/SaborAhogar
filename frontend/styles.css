@@ -756,3 +756,102 @@ html[data-estilo="cristal"] .toast { backdrop-filter: var(--desenfoque); -webkit
   box-shadow: inset 0 2px 6px rgba(255,255,255,0.9), inset 0 -4px 10px rgba(120, 90, 200, 0.18);
   border: 1px solid rgba(255,255,255,0.9);
 }
+
+/* ═══ Pulido visual y celular ═══════════════════════════════════════════════ */
+.titulo-vista h2 { font-size: 1.55rem; font-weight: 700; letter-spacing: -.02em; }
+.volver {
+  display: inline-flex; align-items: center; gap: .25rem; text-decoration: none; font-weight: 600; font-size: .9rem;
+  color: var(--texto); background: rgba(255,255,255,.75); border: 1px solid var(--borde);
+  padding: .45rem .85rem; border-radius: 999px; box-shadow: 0 6px 14px rgba(60,35,27,.06);
+}
+.volver:hover { color: var(--rojo); }
+
+/* Mesas: punto verde si está libre */
+.mesa:not(.ocupada) .det::before { content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--verde); margin-right: .35rem; vertical-align: .05rem; }
+.mesa.ocupada .nom { color: var(--rojo-osc); }
+
+/* Indicadores con una franja de color a la izquierda */
+.kpi { position: relative; overflow: hidden; }
+.kpi:not(.destacado)::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(180deg, var(--rojo), var(--amarillo)); }
+.kpi .v { letter-spacing: -.02em; }
+
+/* Tablas: fila resaltada al pasar el mouse */
+@media (hover: hover) { tbody tr:hover td { background: color-mix(in srgb, var(--amarillo) 7%, transparent); } }
+.tarjeta h3 { letter-spacing: -.01em; }
+
+/* Barra inferior: solo en celular y tableta */
+.nav-inferior { display: none; }
+@media (max-width: 900px) {
+  .nav-inferior {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35;
+    padding: .35rem .4rem calc(.35rem + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(135deg, color-mix(in srgb, var(--cafe) 94%, transparent), color-mix(in srgb, var(--cafe-medio) 94%, transparent));
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 -10px 28px rgba(22, 14, 12, 0.18);
+  }
+  .nav-inferior a, .nav-inferior button {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem;
+    min-height: 52px; padding: .3rem .2rem; border: 0; border-radius: 14px; background: none; box-shadow: none;
+    color: rgba(255,255,255,.72); text-decoration: none; font: inherit; font-size: .68rem; font-weight: 600;
+  }
+  .nav-inferior button:hover:not(:disabled) { transform: none; box-shadow: none; }
+  .nav-inferior .ico { font-size: 1.25rem; line-height: 1; }
+  .nav-inferior .txt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav-inferior a.activo { color: var(--cafe); background: linear-gradient(135deg, var(--amarillo), color-mix(in srgb, var(--amarillo) 70%, white)); }
+  /* Espacio para que la barra no tape el final de la pantalla ni los avisos */
+  main#vista { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+  #toasts { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
+  /* 16 px en los campos: así el iPhone no hace zoom al escribir */
+  input, select, textarea { font-size: 16px; }
+}
+
+@media (max-width: 640px) {
+  .titulo-vista h2 { font-size: 1.35rem; }
+  .titulo-vista .fila { width: 100%; }
+  .titulo-vista .fila > .btn, .titulo-vista .fila > button { flex: 1 1 auto; }
+  /* Filtros (fechas, año…): los campos se reparten el ancho */
+  form.fila > div:has(> input, > select) { flex: 1 1 140px; min-width: 0; }
+
+  /* Ventanas como hoja que sube desde abajo */
+  .modal-fondo { align-items: flex-end; padding: 0; }
+  .modal {
+    border-radius: 24px 24px 0 0; max-height: 92vh; overflow-y: auto;
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)); animation: sube .22s ease-out;
+  }
+  .modal .pie { position: sticky; bottom: calc(-1.25rem - env(safe-area-inset-bottom, 0px)); background: inherit; padding: .6rem 0 .2rem; margin-bottom: -.2rem; }
+  .modal .pie > button { flex: 1 1 auto; }
+
+  /* Tablas anchas → tarjetas (las marca etiquetarTablas en app.js) */
+  table.tabla-tarjetas, table.tabla-tarjetas tbody, table.tabla-tarjetas tr, table.tabla-tarjetas td { display: block; width: 100%; }
+  table.tabla-tarjetas thead { display: none; }
+  table.tabla-tarjetas tbody tr {
+    border: 1px solid var(--borde); border-radius: 16px; padding: .3rem .85rem; margin-bottom: .6rem;
+    background: rgba(255,255,255,.72); box-shadow: 0 6px 16px rgba(60,35,27,.05);
+  }
+  /* Etiqueta flotando a la izquierda y valor a la derecha (el valor no se parte) */
+  table.tabla-tarjetas td {
+    display: flow-root; border: 0; padding: .38rem 0; text-align: right; white-space: normal; background: none !important;
+  }
+  table.tabla-tarjetas td::before {
+    content: attr(data-l); float: left; margin-right: .8rem; padding-top: .1rem; text-align: left; font-size: .7rem; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .05em; color: var(--suave);
+  }
+  table.tabla-tarjetas td:not([data-l])::before { display: none; }
+  table.tabla-tarjetas td[colspan] { text-align: center; color: var(--suave); }
+  /* La primera celda es el título de la tarjeta */
+  table.tabla-tarjetas td:first-child { font-weight: 600; font-size: 1rem; text-align: left; border-bottom: 1px solid rgba(80,47,40,.1); padding: .5rem 0 .55rem; margin-bottom: .15rem; }
+  table.tabla-tarjetas td:first-child::before { display: none; }
+  table.tabla-tarjetas td:only-child { border-bottom: 0; margin: 0; }
+  table.tabla-tarjetas tr.alerta { border-color: color-mix(in srgb, var(--rojo) 35%, transparent); background: color-mix(in srgb, var(--rojo) 5%, white); }
+  table.tabla-tarjetas tfoot, table.tabla-tarjetas tfoot tr { display: block; }
+  table.tabla-tarjetas tfoot tr { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; padding: .6rem .85rem; }
+  table.tabla-tarjetas tfoot td { border: 0; padding: 0; }
+  /* La tarjeta que envuelve la tabla sobra: las filas ya son tarjetas */
+  .tarjeta.tabla-cont:has(> table.tabla-tarjetas) { background: none; border: 0; box-shadow: none; padding: 0; overflow: visible; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@keyframes sube { from { transform: translateY(40px); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .modal { animation: none; } }
+@media (max-width: 640px) {
+  /* Columna "#": el número se lee mejor como "#12" */
+  table.tabla-tarjetas td:first-child[data-l="#"]::before { display: inline; float: none; content: "#"; margin: 0; font-size: inherit; letter-spacing: 0; color: inherit; text-transform: none; padding: 0; }
+}

@@ -138,6 +138,31 @@ if (almacen.leer('pos_lateral_mini')) document.body.classList.add('lateral-mini'
 $('#abrir-menu').addEventListener('click', () => document.body.classList.add('lateral-abierto'));
 $('#lateral-fondo').addEventListener('click', cerrarLateral);
 $('#nav').addEventListener('click', (e) => { if (e.target.closest('a')) cerrarLateral(); });
+$('#nav-inferior').addEventListener('click', (e) => { if (e.target.closest('[data-mas]')) document.body.classList.add('lateral-abierto'); });
+
+// En celular las tablas de 4 o más columnas se ven como tarjetas (styles.css):
+// cada celda lleva el nombre de su columna en data-l para mostrarlo al lado del valor.
+function etiquetarTablas() {
+  for (const t of $$('table')) {
+    const nombres = [...t.querySelectorAll(':scope > thead th')].map((th) => th.textContent.trim());
+    if (nombres.length < 4) continue;
+    t.classList.add('tabla-tarjetas');
+    for (const tr of t.querySelectorAll(':scope > tbody > tr:not([data-etiq])')) {
+      tr.dataset.etiq = '';
+      let i = 0;
+      for (const td of tr.children) {
+        if (nombres[i] && td.colSpan === 1) td.dataset.l = nombres[i];
+        i += td.colSpan || 1;
+      }
+    }
+  }
+}
+let etiquetando = false;
+new MutationObserver(() => {
+  if (etiquetando) return;
+  etiquetando = true;
+  requestAnimationFrame(() => { etiquetando = false; etiquetarTablas(); });
+}).observe(document.body, { childList: true, subtree: true });
 $('#plegar').addEventListener('click', () => {
   const mini = document.body.classList.toggle('lateral-mini');
   $('#plegar').textContent = mini ? '»' : '«';
@@ -167,7 +192,13 @@ async function api(ruta, { method = 'GET', body } = {}) {
   const r = await fetch('/api' + ruta, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   let j = null;
   try { j = await r.json(); } catch { /* sin cuerpo */ }
-  if (r.status === 401 && S.usuario) { salir(); throw new Error('La sesión expiró. Ingrese de nuevo.'); }
+  if (r.status === 401 && S.usuario) {
+    salir();
+    // Se muestra en el login: sesión vencida o usuario/negocio desactivado
+    $('#login-error').textContent = j?.error || 'La sesión expiró. Ingrese de nuevo.';
+    $('#login-error').hidden = false;
+    throw new Error($('#login-error').textContent);
+  }
   if (!r.ok) {
     const e = new Error(j?.error || `Error ${r.status}`);
     e.status = r.status;
@@ -478,7 +509,13 @@ function pintarNav() {
       const titulo = esc(nombreVista(v));
       return `<a href="#${v}" data-v="${v}" title="${titulo}"><span class="ico">${ICONO_NAV[v] || '•'}</span><span class="txt">${titulo}</span></a>`;
     }).join('');
-  $$('#nav a').forEach((a) => a.classList.toggle('activo', a.dataset.v === (S.vista?.nombre === 'pedido' ? 'pedidos' : S.vista?.nombre)));
+  // Barra inferior del celular: las 4 primeras opciones del rol + "Más" (abre el menú completo)
+  const visibles = $$('#nav a');
+  const cortas = visibles.length <= 5 ? visibles : visibles.slice(0, 4);
+  $('#nav-inferior').innerHTML = cortas.map((a) =>
+    `<a href="#${a.dataset.v}" data-v="${a.dataset.v}"><span class="ico">${a.querySelector('.ico').textContent}</span><span class="txt">${a.querySelector('.txt').innerHTML}</span></a>`).join('')
+    + (visibles.length > 5 ? '<button type="button" data-mas><span class="ico">☰</span><span class="txt">Más</span></button>' : '');
+  $$('#nav a, #nav-inferior a').forEach((a) => a.classList.toggle('activo', a.dataset.v === (S.vista?.nombre === 'pedido' ? 'pedidos' : S.vista?.nombre)));
 }
 
 function inicioRol() {
@@ -575,7 +612,7 @@ async function navegar() {
   S.acc = {};
   if (S.ajustes) aplicarTema(temaDe(S.ajustes));
   clearInterval(S.reloj);
-  $$('#nav a').forEach((a) => a.classList.toggle('activo', a.dataset.v === (nombre === 'pedido' ? 'pedidos' : nombre)));
+  $$('#nav a, #nav-inferior a').forEach((a) => a.classList.toggle('activo', a.dataset.v === (nombre === 'pedido' ? 'pedidos' : nombre)));
   const el = $('#vista');
   el.className = '';
   try {
@@ -772,7 +809,7 @@ async function vistaPedido(el, id, tipo, mesaId) {
     <div class="pos">
       <section>
         <div class="entre" style="margin-bottom:.6rem">
-          <a href="#pedidos">← ${T('Pedidos', 'Ventas')}</a>
+          <a href="#pedidos" class="volver">‹ ${T('Pedidos', 'Ventas')}</a>
           <input id="buscar" type="search" name="buscar-plato" placeholder="${T('Buscar plato…', 'Buscar o escanear código…')}" style="max-width:260px" autocomplete="off" value="" ${modoTienda() ? 'autofocus' : ''}>
         </div>
         <div class="cats" id="cats"></div>
@@ -1596,7 +1633,6 @@ async function vistaGastos(el) {
       <div><label>Desde</label><input type="date" name="desde" value="${desde}"></div>
       <div><label>Hasta</label><input type="date" name="hasta" value="${hasta}"></div>
       <button style="align-self:flex-end">Ver</button>
-      <div class="fila" style="align-self:flex-end">${['Hoy', 'Ayer', '7 días', 'Este mes'].map((lbl, i) => '')}</div>
     </form>
     <div class="tarjeta tabla-cont"><table>
       <thead><tr><th>Fecha</th><th>Categoría</th><th>Detalle</th><th>Pago</th><th class="num">Valor</th><th></th></tr></thead>

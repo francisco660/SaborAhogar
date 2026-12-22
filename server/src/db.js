@@ -15,12 +15,29 @@ const raw = new pg.Pool({
 // (ALTER DATABASE en scripts/init-db.js), así funciona también con poolers.
 
 // Asegurarse de que cada conexión use el esquema `pos` y la zona horaria esperada.
-raw.on('connect', (client) => {
-  client.query("SET search_path TO pos, public;")
-    .catch(() => {});
-  client.query("SET TIME ZONE 'America/Bogota';")
-    .catch(() => {});
-});
+// Se espera a que termine antes de usar la conexión (lanzar otra consulta
+// mientras esta corre está obsoleto en pg y desaparece en pg@9).
+const preparadas = new WeakMap();
+const preparar = (client) => {
+  if (!preparadas.has(client)) {
+    preparadas.set(client, client.query("SET search_path TO pos, public; SET TIME ZONE 'America/Bogota';").catch(() => {}));
+  }
+  return preparadas.get(client);
+};
+async function conectar() {
+  const client = await raw.connect();
+  await preparar(client);
+  return client;
+}
+// Consulta suelta (fuera de una transacción) con una conexión ya preparada
+async function consultaSuelta(...args) {
+  const client = await conectar();
+  try {
+    return await client.query(...args);
+  } finally {
+    client.release();
+  }
+}
 
 raw.on('error', (err) => console.error('Error inesperado de PostgreSQL:', err.message));
 
@@ -36,7 +53,7 @@ export const contexto = new AsyncLocalStorage();
 const enCurso = () => { const ctx = contexto.getStore(); return ctx && !ctx.cerrado ? ctx : null; };
 
 export const pool = {
-  query: (...args) => (enCurso()?.client ?? raw).query(...args)
+  query: (...args) => { const ctx = enCurso(); return ctx ? ctx.client.query(...args) : consultaSuelta(...args); }
 };
 
 // Ejecuta fn(client) dentro de una transacción (o un savepoint si ya hay una)
@@ -53,7 +70,7 @@ export async function tx(fn) {
       throw e;
     }
   }
-  const client = await raw.connect();
+  const client = await conectar();
   try {
     await client.query('BEGIN');
     const r = await fn(client);
@@ -83,7 +100,7 @@ export async function conRestaurante(req, res, next) {
 
   let client;
   try {
-    client = await raw.connect();
+    client = await conectar();
     await client.query('BEGIN');
     await client.query(`SELECT set_config('app.restaurante_id', $1, true)`, [String(rid)]);
     await client.query('SET LOCAL ROLE pos_app');

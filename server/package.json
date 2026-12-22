@@ -9,7 +9,8 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "db:init": "node scripts/init-db.js",
-    "crear-usuario": "node scripts/crear-usuario.js"
+    "crear-usuario": "node scripts/crear-usuario.js",
+    "respaldo": "node scripts/respaldo.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

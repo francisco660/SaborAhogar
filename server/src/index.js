@@ -27,6 +27,8 @@ if (!process.env.JWT_SECRET) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+// Render pasa la IP real del cliente en X-Forwarded-For (la usa el límite de intentos del login)
+app.set('trust proxy', 1);
 app.use(express.json());
 
 // Salud: la usa la GitHub Action para mantener despierto el servidor gratuito
